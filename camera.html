@@ -3,17 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>手機相機拍照與文件辨識</title>
-  <!-- 引入 Tesseract.js（免 API Key、純前端辨識） -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <title>手機／桌機相機拍照</title>
   <style>
     :root {
       --bg-color: #0f172a;
       --surface-color: #1e293b;
       --primary-color: #3b82f6;
       --primary-hover: #2563eb;
-      --success-color: #10b981;
-      --success-hover: #059669;
       --text-color: #f8fafc;
       --muted-color: #94a3b8;
       --danger-bg: #7f1d1d;
@@ -36,13 +32,13 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
       padding: 16px;
     }
 
     .app-container {
       width: 100%;
-      max-width: 480px;
+      max-width: 560px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -56,6 +52,26 @@
       font-size: 1.25rem;
       font-weight: 600;
       letter-spacing: 0.02em;
+    }
+
+    /* 裝置選擇與鏡像列 */
+    .device-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    select {
+      flex: 1 1 220px;
+      background-color: var(--surface-color);
+      color: var(--text-color);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      outline: none;
     }
 
     .error-banner {
@@ -76,7 +92,7 @@
     .camera-stage {
       position: relative;
       width: 100%;
-      aspect-ratio: 3 / 4;
+      aspect-ratio: 4 / 3;
       background-color: #000;
       border-radius: 20px;
       overflow: hidden;
@@ -118,11 +134,11 @@
 
     .controls {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: center;
       gap: 12px;
-      padding: 4px 0;
+      flex-wrap: wrap;
+      padding: 6px 0;
     }
 
     button,
@@ -146,7 +162,8 @@
       transform: scale(0.95);
     }
 
-    button:disabled {
+    button:disabled,
+    select:disabled {
       opacity: 0.45;
       cursor: not-allowed;
     }
@@ -180,58 +197,19 @@
       background-color: #334155;
     }
 
+    .btn-secondary.active {
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 1px var(--primary-color);
+    }
+
     .btn-primary {
       background-color: var(--primary-color);
       color: #ffffff;
-      padding: 12px 20px;
+      padding: 12px 22px;
     }
 
     .btn-primary:hover {
       background-color: var(--primary-hover);
-    }
-
-    .btn-success {
-      background-color: var(--success-color);
-      color: #ffffff;
-      padding: 12px 20px;
-    }
-
-    .btn-success:hover {
-      background-color: var(--success-hover);
-    }
-
-    .ocr-panel {
-      background-color: var(--surface-color);
-      border-radius: 16px;
-      padding: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .ocr-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .ocr-header span {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--muted-color);
-    }
-
-    .ocr-result {
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-family: inherit;
-      font-size: 0.95rem;
-      line-height: 1.6;
-      color: var(--text-color);
-      min-height: 60px;
-      max-height: 300px;
-      overflow-y: auto;
     }
 
     .hidden {
@@ -240,7 +218,7 @@
 
     .hint {
       text-align: center;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       color: var(--muted-color);
       line-height: 1.4;
     }
@@ -253,18 +231,26 @@
 <body>
   <div class="app-container">
     <header>
-      <h1>手機相機拍照與文件辨識</h1>
+      <h1>手機／桌機相機拍照</h1>
     </header>
+
+    <div class="device-bar">
+      <select id="cameraSelect" aria-label="選擇攝影機">
+        <option value="">偵測攝影機中...</option>
+      </select>
+      <button id="mirrorBtn" class="btn-secondary" type="button" aria-pressed="false">
+        🪞 鏡像：關
+      </button>
+    </div>
 
     <div id="errorBanner" class="error-banner" role="alert"></div>
 
     <div class="camera-stage">
       <video id="video" autoplay playsinline muted></video>
       <img id="photoPreview" class="photo-preview" alt="拍攝結果預覽" />
-      <div id="stageBadge" class="stage-badge">後置鏡頭</div>
+      <div id="stageBadge" class="stage-badge">準備中</div>
     </div>
 
-    <!-- 拍照模式控制列 -->
     <div id="cameraControls" class="controls">
       <button id="switchBtn" class="btn-secondary" type="button">
         🔄 切換鏡頭
@@ -272,72 +258,247 @@
       <button id="captureBtn" class="btn-shutter" type="button" aria-label="拍照" title="拍照"></button>
     </div>
 
-    <!-- 預覽模式控制列 -->
     <div id="previewControls" class="controls hidden">
       <button id="retakeBtn" class="btn-secondary" type="button">
         ↩️ 重拍
       </button>
-      <button id="ocrBtn" class="btn-success" type="button">
-        📝 辨識文字
-      </button>
       <a id="downloadBtn" class="btn-link btn-primary" download="photo.jpg">
-        ⬇️ 下載
+        ⬇️ 下載照片
       </a>
     </div>
 
-    <!-- 文字辨識結果顯示區 -->
-    <div id="ocrPanel" class="ocr-panel hidden">
-      <div class="ocr-header">
-        <span id="ocrStatus">辨識結果</span>
-        <button id="copyBtn" class="btn-secondary" style="padding: 4px 10px; font-size: 0.8rem;" type="button">
-          📋 複製文字
-        </button>
-      </div>
-      <div id="ocrResult" class="ocr-result"></div>
-    </div>
-
     <p class="hint">
-      免 API Key 版本：所有辨識皆在您的裝置瀏覽器內完成，第一次辨識會需要幾秒下載中文語系檔。
+      桌機可從上方選單切換筆電鏡頭或 USB 攝影機；手機可按「切換鏡頭」或選單。需在 HTTPS 或 localhost 下使用。
     </p>
   </div>
 
   <canvas id="canvas"></canvas>
-  <canvas id="ocrCanvas"></canvas>
 
   <script>
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
-    const ocrCanvas = document.getElementById("ocrCanvas");
     const photoPreview = document.getElementById("photoPreview");
     const stageBadge = document.getElementById("stageBadge");
     const errorBanner = document.getElementById("errorBanner");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const mirrorBtn = document.getElementById("mirrorBtn");
 
     const cameraControls = document.getElementById("cameraControls");
     const previewControls = document.getElementById("previewControls");
     const switchBtn = document.getElementById("switchBtn");
     const captureBtn = document.getElementById("captureBtn");
     const retakeBtn = document.getElementById("retakeBtn");
-    const ocrBtn = document.getElementById("ocrBtn");
     const downloadBtn = document.getElementById("downloadBtn");
 
-    const ocrPanel = document.getElementById("ocrPanel");
-    const ocrStatus = document.getElementById("ocrStatus");
-    const ocrResult = document.getElementById("ocrResult");
-    const copyBtn = document.getElementById("copyBtn");
-
     let currentFacingMode = "environment";
+    let currentDeviceId = "";
     let currentStream = null;
+    let videoDevices = [];
+    let isMirrored = false;
+
+    const isTouchMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
     function showError(message) {
       errorBanner.textContent = message;
       errorBanner.classList.add("show");
+      captureBtn.disabled = true;
+      switchBtn.disabled = true;
+      cameraSelect.disabled = true;
     }
 
     function clearError() {
       errorBanner.textContent = "";
       errorBanner.classList.remove("show");
+      captureBtn.disabled = false;
+      switchBtn.disabled = false;
+      cameraSelect.disabled = false;
     }
 
     function stopCurrentStream() {
       if (currentStream) {
-        currentStream.getTracks
+        currentStream.getTracks().forEach((track) => track.stop());
+        currentStream = null;
+      }
+    }
+
+    function applyMirrorUI() {
+      video.classList.toggle("mirror", isMirrored);
+      mirrorBtn.classList.toggle("active", isMirrored);
+      mirrorBtn.setAttribute("aria-pressed", String(isMirrored));
+      mirrorBtn.textContent = isMirrored ? "🪞 鏡像：開" : "🪞 鏡像：關";
+    }
+
+    function guessIsFrontLabel(label = "") {
+      return /front|face|user|前置|自拍|facetime|integrated|built-in/i.test(label);
+    }
+
+    async function refreshDevices(activeDeviceId = "") {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      videoDevices = devices.filter((d) => d.kind === "videoinput");
+
+      cameraSelect.innerHTML = "";
+      if (videoDevices.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "未偵測到攝影機";
+        cameraSelect.appendChild(opt);
+        return;
+      }
+
+      videoDevices.forEach((device, idx) => {
+        const opt = document.createElement("option");
+        opt.value = device.deviceId;
+        opt.textContent = device.label || `攝影機 ${idx + 1}`;
+        cameraSelect.appendChild(opt);
+      });
+
+      const matchedId = activeDeviceId || currentStream?.getVideoTracks()?.[0]?.getSettings()?.deviceId || "";
+      if (matchedId && videoDevices.some((d) => d.deviceId === matchedId)) {
+        currentDeviceId = matchedId;
+        cameraSelect.value = matchedId;
+      }
+    }
+
+    async function startCamera({ deviceId = "", facingMode = "environment" } = {}) {
+      clearError();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError("目前環境不支援開啟相機。請使用 Chrome、Edge 或 Safari，並在 HTTPS 或 localhost 開啟。");
+        return;
+      }
+
+      stopCurrentStream();
+
+      const videoConstraint = deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        : { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
+        video.srcObject = currentStream;
+        await video.play();
+
+        const track = currentStream.getVideoTracks()[0];
+        const settings = track.getSettings ? track.getSettings() : {};
+        currentDeviceId = settings.deviceId || deviceId || "";
+
+        await refreshDevices(currentDeviceId);
+
+        const activeLabel = videoDevices.find((d) => d.deviceId === currentDeviceId)?.label || track.label || "";
+        const detectedFront =
+          settings.facingMode === "user" ||
+          (!deviceId && facingMode === "user") ||
+          (!isTouchMobile && guessIsFrontLabel(activeLabel));
+
+        isMirrored = Boolean(detectedFront);
+        applyMirrorUI();
+
+        stageBadge.textContent = activeLabel || (detectedFront ? "前置／桌機鏡頭" : "後置鏡頭");
+      } catch (err) {
+        // 若指定 deviceId 失敗（例如裝置拔除），退回一般鏡頭啟動
+        if (deviceId) {
+          currentDeviceId = "";
+          return startCamera({ facingMode });
+        }
+        console.error("開啟相機失敗：", err);
+        handleCameraError(err);
+      }
+    }
+
+    function handleCameraError(err) {
+      switch (err.name) {
+        case "NotAllowedError":
+        case "PermissionDeniedError":
+          showError("您已拒絕相機權限。請至瀏覽器或系統設定允許存取相機後重新整理。");
+          break;
+        case "NotFoundError":
+        case "DevicesNotFoundError":
+          showError("找不到可用的攝影機裝置，請確認筆電鏡頭或 USB 攝影機已連接。");
+          break;
+        case "NotReadableError":
+        case "TrackStartError":
+          showError("相機正被其他程式佔用（如 Zoom、Teams 或其他分頁），請關閉後重試。");
+          break;
+        case "SecurityError":
+          showError("基於安全限制，請在 HTTPS 網址或 localhost 環境下開啟此網頁。");
+          break;
+        default:
+          showError(`無法開啟相機（${err.name || "未知錯誤"}），請重新整理頁面後再試一次。`);
+      }
+    }
+
+    cameraSelect.addEventListener("change", () => {
+      if (cameraSelect.value) {
+        startCamera({ deviceId: cameraSelect.value });
+      }
+    });
+
+    mirrorBtn.addEventListener("click", () => {
+      isMirrored = !isMirrored;
+      applyMirrorUI();
+    });
+
+    // 切換鏡頭：有多顆裝置時循環切換；單一手機鏡頭時切換 user / environment
+    switchBtn.addEventListener("click", () => {
+      if (videoDevices.length > 1) {
+        const idx = videoDevices.findIndex((d) => d.deviceId === currentDeviceId);
+        const nextDevice = videoDevices[(idx + 1) % videoDevices.length];
+        startCamera({ deviceId: nextDevice.deviceId });
+      } else {
+        currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
+        startCamera({ facingMode: currentFacingMode });
+      }
+    });
+
+    captureBtn.addEventListener("click", () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+
+      const ctx = canvas.getContext("2d");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      if (isMirrored) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      photoPreview.src = dataUrl;
+      downloadBtn.href = dataUrl;
+
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const filename = `photo_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
+      downloadBtn.download = filename;
+
+      video.style.display = "none";
+      photoPreview.style.display = "block";
+      stageBadge.textContent = "拍攝預覽";
+      cameraControls.classList.add("hidden");
+      previewControls.classList.remove("hidden");
+    });
+
+    retakeBtn.addEventListener("click", () => {
+      photoPreview.style.display = "none";
+      video.style.display = "block";
+      stageBadge.textContent = cameraSelect.selectedOptions[0]?.textContent || "相機預覽";
+      previewControls.classList.add("hidden");
+      cameraControls.classList.remove("hidden");
+    });
+
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", () => {
+        refreshDevices(currentDeviceId);
+      });
+    }
+
+    window.addEventListener("beforeunload", stopCurrentStream);
+
+    // 桌機預設不強制 environment，直接交由瀏覽器挑預設鏡頭；手機則預設後置
+    startCamera(isTouchMobile ? { facingMode: "environment" } : {});
+  </script>
+</body>
+</html>

@@ -3,13 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>手機相機拍照</title>
+  <title>手機相機拍照與文件辨識</title>
+  <!-- 引入 Tesseract.js（免 API Key、純前端辨識） -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg-color: #0f172a;
       --surface-color: #1e293b;
       --primary-color: #3b82f6;
       --primary-hover: #2563eb;
+      --success-color: #10b981;
+      --success-hover: #059669;
       --text-color: #f8fafc;
       --muted-color: #94a3b8;
       --danger-bg: #7f1d1d;
@@ -32,7 +36,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       padding: 16px;
     }
 
@@ -41,7 +45,7 @@
       max-width: 480px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     header {
@@ -54,7 +58,6 @@
       letter-spacing: 0.02em;
     }
 
-    /* 錯誤訊息提示框 */
     .error-banner {
       display: none;
       background-color: var(--danger-bg);
@@ -70,7 +73,6 @@
       display: block;
     }
 
-    /* 預覽視窗區域 */
     .camera-stage {
       position: relative;
       width: 100%;
@@ -92,7 +94,6 @@
       display: block;
     }
 
-    /* 前置鏡頭水平鏡像 */
     .mirror {
       transform: scaleX(-1);
     }
@@ -101,7 +102,6 @@
       display: none;
     }
 
-    /* 拍照後的覆蓋狀態 */
     .stage-badge {
       position: absolute;
       top: 14px;
@@ -116,13 +116,13 @@
       pointer-events: none;
     }
 
-    /* 底部操作列 */
     .controls {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 16px;
-      padding: 8px 0;
+      gap: 12px;
+      padding: 4px 0;
     }
 
     button,
@@ -130,7 +130,7 @@
       border: none;
       cursor: pointer;
       font-family: inherit;
-      font-size: 1rem;
+      font-size: 0.95rem;
       font-weight: 500;
       border-radius: 999px;
       transition: transform 0.12s ease, background-color 0.2s ease, opacity 0.2s ease;
@@ -138,7 +138,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 6px;
     }
 
     button:active,
@@ -151,7 +151,6 @@
       cursor: not-allowed;
     }
 
-    /* 圓形快門按鈕 */
     .btn-shutter {
       width: 72px;
       height: 72px;
@@ -173,7 +172,7 @@
     .btn-secondary {
       background-color: var(--surface-color);
       color: var(--text-color);
-      padding: 14px 20px;
+      padding: 12px 18px;
       border: 1px solid rgba(255, 255, 255, 0.12);
     }
 
@@ -184,11 +183,55 @@
     .btn-primary {
       background-color: var(--primary-color);
       color: #ffffff;
-      padding: 14px 24px;
+      padding: 12px 20px;
     }
 
     .btn-primary:hover {
       background-color: var(--primary-hover);
+    }
+
+    .btn-success {
+      background-color: var(--success-color);
+      color: #ffffff;
+      padding: 12px 20px;
+    }
+
+    .btn-success:hover {
+      background-color: var(--success-hover);
+    }
+
+    .ocr-panel {
+      background-color: var(--surface-color);
+      border-radius: 16px;
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ocr-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ocr-header span {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--muted-color);
+    }
+
+    .ocr-result {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: var(--text-color);
+      min-height: 60px;
+      max-height: 300px;
+      overflow-y: auto;
     }
 
     .hidden {
@@ -197,12 +240,11 @@
 
     .hint {
       text-align: center;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--muted-color);
       line-height: 1.4;
     }
 
-    /* 隱藏的畫布用來擷取畫面 */
     canvas {
       display: none;
     }
@@ -211,13 +253,12 @@
 <body>
   <div class="app-container">
     <header>
-      <h1>手機相機拍照</h1>
+      <h1>手機相機拍照與文件辨識</h1>
     </header>
 
     <div id="errorBanner" class="error-banner" role="alert"></div>
 
     <div class="camera-stage">
-      <!-- iOS Safari 必備屬性：autoplay playsinline muted -->
       <video id="video" autoplay playsinline muted></video>
       <img id="photoPreview" class="photo-preview" alt="拍攝結果預覽" />
       <div id="stageBadge" class="stage-badge">後置鏡頭</div>
@@ -236,21 +277,37 @@
       <button id="retakeBtn" class="btn-secondary" type="button">
         ↩️ 重拍
       </button>
+      <button id="ocrBtn" class="btn-success" type="button">
+        📝 辨識文字
+      </button>
       <a id="downloadBtn" class="btn-link btn-primary" download="photo.jpg">
-        ⬇️ 下載照片
+        ⬇️ 下載
       </a>
     </div>
 
+    <!-- 文字辨識結果顯示區 -->
+    <div id="ocrPanel" class="ocr-panel hidden">
+      <div class="ocr-header">
+        <span id="ocrStatus">辨識結果</span>
+        <button id="copyBtn" class="btn-secondary" style="padding: 4px 10px; font-size: 0.8rem;" type="button">
+          📋 複製文字
+        </button>
+      </div>
+      <div id="ocrResult" class="ocr-result"></div>
+    </div>
+
     <p class="hint">
-      提示：請在 HTTPS 網址或 localhost 環境下開啟，並允許瀏覽器存取相機權限。
+      免 API Key 版本：所有辨識皆在您的裝置瀏覽器內完成，第一次辨識會需要幾秒下載中文語系檔。
     </p>
   </div>
 
   <canvas id="canvas"></canvas>
+  <canvas id="ocrCanvas"></canvas>
 
   <script>
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
+    const ocrCanvas = document.getElementById("ocrCanvas");
     const photoPreview = document.getElementById("photoPreview");
     const stageBadge = document.getElementById("stageBadge");
     const errorBanner = document.getElementById("errorBanner");
@@ -260,150 +317,27 @@
     const switchBtn = document.getElementById("switchBtn");
     const captureBtn = document.getElementById("captureBtn");
     const retakeBtn = document.getElementById("retakeBtn");
+    const ocrBtn = document.getElementById("ocrBtn");
     const downloadBtn = document.getElementById("downloadBtn");
 
-    // 預設使用後置鏡頭 ('environment')；前置鏡頭為 'user'
+    const ocrPanel = document.getElementById("ocrPanel");
+    const ocrStatus = document.getElementById("ocrStatus");
+    const ocrResult = document.getElementById("ocrResult");
+    const copyBtn = document.getElementById("copyBtn");
+
     let currentFacingMode = "environment";
     let currentStream = null;
 
     function showError(message) {
       errorBanner.textContent = message;
       errorBanner.classList.add("show");
-      captureBtn.disabled = true;
-      switchBtn.disabled = true;
     }
 
     function clearError() {
       errorBanner.textContent = "";
       errorBanner.classList.remove("show");
-      captureBtn.disabled = false;
-      switchBtn.disabled = false;
     }
 
     function stopCurrentStream() {
       if (currentStream) {
-        currentStream.getTracks().forEach((track) => track.stop());
-        currentStream = null;
-      }
-    }
-
-    async function startCamera(facingMode) {
-      clearError();
-
-      // 檢查瀏覽器與 HTTPS 安全環境支援
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showError(
-          "目前環境不支援開啟相機。請確認您使用現代瀏覽器（Chrome / Safari），且網址為 HTTPS 或 localhost。"
-        );
-        return;
-      }
-
-      stopCurrentStream();
-
-      const constraints = {
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
-        audio: false
-      };
-
-      try {
-        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
-        video.srcObject = currentStream;
-
-        // 確保在部分行動裝置瀏覽器上正確觸發播放
-        await video.play();
-
-        const isFront = facingMode === "user";
-        video.classList.toggle("mirror", isFront);
-        stageBadge.textContent = isFront ? "前置鏡頭" : "後置鏡頭";
-      } catch (err) {
-        console.error("開啟相機失敗：", err);
-        handleCameraError(err);
-      }
-    }
-
-    function handleCameraError(err) {
-      switch (err.name) {
-        case "NotAllowedError":
-        case "PermissionDeniedError":
-          showError("您已拒絕相機權限。請至瀏覽器或手機系統設定中允許此網頁存取相機，再重新整理頁面。");
-          break;
-        case "NotFoundError":
-        case "DevicesNotFoundError":
-          showError("找不到可用的攝影機裝置，請確認您的設備是否具備鏡頭。");
-          break;
-        case "NotReadableError":
-        case "TrackStartError":
-          showError("相機目前正被其他應用程式佔用，請關閉其他相機程式後重試。");
-          break;
-        case "SecurityError":
-          showError("基於安全限制，請在 HTTPS 網址或 localhost 環境下開啟此網頁。");
-          break;
-        default:
-          showError(`無法開啟相機（${err.name || "未知錯誤"}），請重新整理頁面後再試一次。`);
-      }
-    }
-
-    // 切換前後鏡頭
-    switchBtn.addEventListener("click", () => {
-      currentFacingMode = currentFacingMode === "environment" ? "user" : "environment";
-      startCamera(currentFacingMode);
-    });
-
-    // 拍照並顯示預覽
-    captureBtn.addEventListener("click", () => {
-      if (!video.videoWidth || !video.videoHeight) {
-        return;
-      }
-
-      const ctx = canvas.getContext("2d");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-
-      // 如果是前置鏡頭，繪製到 canvas 時同步水平翻轉，與預覽畫面一致
-      if (currentFacingMode === "user") {
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-      }
-
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-      // 輸出為 JPEG（品質 0.92）
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
-      photoPreview.src = dataUrl;
-      downloadBtn.href = dataUrl;
-
-      // 產生含時間戳記的檔名
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, "0");
-      const filename = `photo_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
-      downloadBtn.download = filename;
-
-      // 切換介面至預覽模式
-      video.style.display = "none";
-      photoPreview.style.display = "block";
-      stageBadge.textContent = "拍攝預覽";
-      cameraControls.classList.add("hidden");
-      previewControls.classList.remove("hidden");
-    });
-
-    // 重拍
-    retakeBtn.addEventListener("click", () => {
-      photoPreview.style.display = "none";
-      video.style.display = "block";
-      stageBadge.textContent = currentFacingMode === "user" ? "前置鏡頭" : "後置鏡頭";
-      previewControls.classList.add("hidden");
-      cameraControls.classList.remove("hidden");
-    });
-
-    // 頁面關閉時釋放相機資源
-    window.addEventListener("beforeunload", stopCurrentStream);
-
-    // 啟動相機
-    startCamera(currentFacingMode);
-  </script>
-</body>
-</html>
+        currentStream.getTracks
